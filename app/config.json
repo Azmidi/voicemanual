@@ -1,0 +1,6 @@
+{
+  "proxyUrl": "",
+  "proxyOnly": true,
+  "keepAwake": true,
+  "micHelp": "I can't use the microphone. Open Android Settings > Apps > SmartManual > Permissions and allow Microphone, then tap the mic again. You can still type your question below."
+}

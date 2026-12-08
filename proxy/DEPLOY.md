@@ -97,7 +97,7 @@ from your organization's server.
 | `GATEWAY_MAX_TOKENS`, `GATEWAY_TIMEOUT_MS` | Company gateway: longest answer, and how long to wait | 1024, 45000 |
 | `GEMINI_API_KEY` | The one shared Gemini key. Keep it secret. | (none) |
 | `GEMINI_MODEL` | Always use this model. Leave empty to choose automatically, as Manuel does today. | automatic |
-| `ALLOWED_ORIGINS` | Websites allowed to use the server, comma separated. Empty = only pages on this same server. | empty |
+| `ALLOWED_ORIGINS` | Websites allowed to use the server, comma separated. Empty = only pages on this same server. For the phone app add `https://localhost,capacitor://localhost` (see `app/README.md`). | empty |
 | `RATE_LIMIT_PER_MINUTE` | Questions per network address per minute | 30 |
 | `RATE_LIMIT_PER_DAY` | Questions per network address per day | 1000 |
 | `MAX_BODY_BYTES` | Biggest request accepted (the manual is sent along, about 85 KB) | 2,000,000 |

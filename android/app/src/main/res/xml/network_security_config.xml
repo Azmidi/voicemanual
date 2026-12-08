@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Who the app trusts for https:// connections to the assistant server.
+
+  Plain http is blocked. Besides the normal public certificate authorities, the app
+  also trusts certificates installed on the device by the MDM ("user" certificates),
+  because a company-internal server usually has a certificate from the company's
+  own authority, which Sanmina pushes to devices. Remove the "user" line if the
+  server has a public certificate.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
