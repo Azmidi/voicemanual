@@ -1,0 +1,25 @@
+{
+  "name": "voice-manual-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Android (and later iOS) app for the voice manual, built with Capacitor from the same web files.",
+  "scripts": {
+    "build:web": "node scripts/build-www.mjs",
+    "sync": "npm run build:web && cap sync",
+    "android": "npm run sync && cap open android",
+    "apk:debug": "npm run sync && cd android && ./gradlew assembleDebug",
+    "apk:release": "npm run sync && cd android && ./gradlew assembleRelease",
+    "test": "node --test app/test/*.test.mjs"
+  },
+  "dependencies": {
+    "@capacitor-community/keep-awake": "^8.0.1",
+    "@capacitor-community/speech-recognition": "^8.0.0",
+    "@capacitor-community/text-to-speech": "^8.0.2",
+    "@capacitor/android": "^8.3.8",
+    "@capacitor/core": "^8.3.8"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.3.8",
+    "esbuild": "^0.28.2"
+  }
+}

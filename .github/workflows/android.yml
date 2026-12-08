@@ -1,0 +1,35 @@
+name: Android app
+
+# Builds a test APK of the voice manual app on every change, so the build is
+# checked even on computers without Android Studio. Download it from the run's
+# "Artifacts" section. It is a debug build: for devices, use a signed release build
+# (see app/README.md).
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm install --no-save playwright && npx playwright install --with-deps chromium
+      - run: npm test
+      - run: npm run sync
+      - run: ./gradlew assembleDebug --no-daemon
+        working-directory: android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voice-manual-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk

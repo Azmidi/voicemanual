@@ -54,9 +54,18 @@
     // Leave empty to use only personal keys and the built-in manual search.
     proxyUrl: "",
     proxyTimeoutMs: 45000,
+    // true = only ever use the assistant server: no personal-key option, and the page
+    // never calls Google directly. The Android app turns this on.
+    proxyOnly: false,
+    // What to tell people when the microphone is blocked.
+    micHelp: "I can't use the microphone. Please allow microphone access for this page in your browser, then click the mic again.",
   };
   // The data-proxy attribute on the script tag, or window.MANUEL_PROXY_URL, wins over the line above.
   CONFIG.proxyUrl = (SCRIPT_TAG && SCRIPT_TAG.dataset.proxy) || window.MANUEL_PROXY_URL || CONFIG.proxyUrl;
+  // The app sets these through window.MANUEL_APP (see app/README.md).
+  const APP_SETTINGS = window.MANUEL_APP || {};
+  if (APP_SETTINGS.proxyOnly) CONFIG.proxyOnly = true;
+  if (APP_SETTINGS.micHelp) CONFIG.micHelp = APP_SETTINGS.micHelp;
 
   // ---------------------------------------------------------------------------
   // Saved settings (stay in this browser only)
@@ -450,7 +459,7 @@ ${manualAsText()}`;
   }
 
   async function ask(question) {
-    const apiKey = store.load().apiKey;
+    const apiKey = CONFIG.proxyOnly ? "" : store.load().apiKey;
     let proxyError = null;
     if (CONFIG.proxyUrl) {
       try {
@@ -723,7 +732,7 @@ ${manualAsText()}`;
       if (e.error === "aborted") return;
       if (e.error === "not-allowed" || e.error === "service-not-allowed") {
         turnOff();
-        showAnswer("I can't use the microphone. Please allow microphone access for this page in your browser, then click the mic again.");
+        showAnswer(CONFIG.micHelp);
         return;
       }
       if (e.error === "network") {
@@ -884,6 +893,8 @@ ${manualAsText()}`;
     </div>
   </div>
   <div id="manuel-settings" hidden>
+    ${CONFIG.proxyOnly ? `<div class="m-note">AI answers come from your organization's assistant server. Without a connection, ${CONFIG.name} answers by searching the manual on this device.</div>` : ""}
+    <div id="manuel-keybox"${CONFIG.proxyOnly ? " hidden" : ""}>
     ${CONFIG.proxyUrl ? `<div class="m-note">AI answers come from your organization's assistant server, so you don't need a key. A personal key below is only used as a backup if that server can't be reached.</div>` : ""}
     <label for="manuel-key">${CONFIG.proxyUrl ? "Personal Gemini API key (backup, optional)" : "Google Gemini API key (optional)"}</label>
     <input id="manuel-key" type="password" placeholder="AIza…"/>
@@ -891,6 +902,7 @@ ${manualAsText()}`;
     <label for="manuel-model">AI model</label>
     <select id="manuel-model"><option value="">Automatic (recommended)</option></select>
     <div class="m-note" id="manuel-model-note"></div>
+    </div>
     <label for="manuel-rate">Speaking speed</label>
     <select id="manuel-rate"><option value="0.8">Slow</option><option value="0.95">Normal</option><option value="1.15">Fast</option></select>
     <label class="m-check"><input type="checkbox" id="manuel-autojump"/> Jump to the matching section after each answer</label>
@@ -943,7 +955,7 @@ ${manualAsText()}`;
     const s = store.load();
     const select = $("manuel-model");
     select.length = 1;
-    if (!s.apiKey) return;
+    if (!s.apiKey || CONFIG.proxyOnly) return;
     try {
       const names = (await listModels(s.apiKey)).sort((a, b) => versionOf(b) - versionOf(a) || a.localeCompare(b));
       names.forEach((n) => select.add(new Option(n, n)));

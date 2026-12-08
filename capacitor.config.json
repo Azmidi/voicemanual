@@ -1,0 +1,11 @@
+{
+  "appId": "com.motorolasolutions.voicemanual",
+  "appName": "Voice Manual",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "SplashScreen": { "launchShowDuration": 0 }
+  }
+}
