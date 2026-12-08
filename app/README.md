@@ -1,4 +1,4 @@
-# Voice Manual as an Android app (Capacitor)
+# SmartManual: the voice manual as an Android app (Capacitor)
 
 The app is the website, wrapped. It uses the **same** `index.html`, `img/`, `res/` and
 `manuel/manuel.js` as the website: there is one codebase. A change to the manual or to
@@ -94,8 +94,9 @@ update. Two options; agree one with Sanmina:
 1. **Device OS.** Confirm the devices are Android, and which version. The app needs
    Android 7.0 or newer. If some are iPhones, see "iOS" below.
 2. **Signing.** Who holds the release signing key (see above). The package name is
-   `com.motorolasolutions.voicemanual`; confirm it before the first release, because it
-   can't change later without reinstalling on every device.
+   `app.smartmanual` (app name "SmartManual"). It can't change later without
+   reinstalling on every device. It only has to be unique: it doesn't need to be a
+   domain the company owns, because the app isn't published on Google Play.
 3. **Distribution.** Upload the signed APK to the MDM as a private / in-house app
    (for Android Enterprise: "managed Google Play private app" or the MDM's own
    in-house app store) and assign it to the technicians' devices.

@@ -11,10 +11,10 @@ def signingValue = { String prop, String envName -> signingProps.getProperty(pro
 def releaseStoreFile = signingValue('storeFile', 'VM_KEYSTORE_FILE')
 
 android {
-    namespace = "com.motorolasolutions.voicemanual"
+    namespace = "app.smartmanual"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.motorolasolutions.voicemanual"
+        applicationId "app.smartmanual"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // Raise versionCode for every build you hand to Sanmina, or the MDM won't update devices.

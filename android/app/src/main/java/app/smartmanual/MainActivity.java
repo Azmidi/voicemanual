@@ -1,4 +1,4 @@
-package com.motorolasolutions.voicemanual;
+package app.smartmanual;
 
 import com.getcapacitor.BridgeActivity;
 

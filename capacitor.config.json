@@ -1,6 +1,6 @@
 {
-  "appId": "com.motorolasolutions.voicemanual",
-  "appName": "Voice Manual",
+  "appId": "app.smartmanual",
+  "appName": "SmartManual",
   "webDir": "www",
   "android": {
     "allowMixedContent": false
