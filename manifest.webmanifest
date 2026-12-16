@@ -1,0 +1,17 @@
+{
+  "name": "Voice Manual: SL3500e / SL3500Max Service Manual",
+  "short_name": "Voice Manual",
+  "description": "The SL3500e / SL3500Max Basic Service Manual with Manuel, a hands-free voice assistant.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#ffffff",
+  "theme_color": "#0b4fb3",
+  "icons": [
+    { "src": "app-icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "app-icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "app-icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
