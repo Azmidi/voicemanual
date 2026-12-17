@@ -4,9 +4,12 @@
  */
 (function () {
   "use strict";
+  // pwa.js sits at the top of the app, next to sw.js and app-icons, while the manuals are in
+  // sub-folders. Work out those addresses from where this script was loaded.
+  const BASE = new URL(".", document.currentScript ? document.currentScript.src : location.href);
   if ("serviceWorker" in navigator && location.protocol !== "file:") {
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("sw.js").catch((e) => console.warn("[Voice Manual] Offline support unavailable:", e));
+      navigator.serviceWorker.register(new URL("sw.js", BASE).href, { scope: BASE.pathname }).catch((e) => console.warn("[Voice Manual] Offline support unavailable:", e));
     });
   }
 
@@ -36,7 +39,8 @@
     box.id = "vm-install";
     box.setAttribute("role", "dialog");
     box.setAttribute("aria-label", "Install the Voice Manual app");
-    box.innerHTML = '<img src="app-icons/icon-192.png" alt=""><span></span>';
+    box.innerHTML = '<img alt=""><span></span>';
+    box.querySelector("img").src = new URL("app-icons/icon-192.png", BASE).href;
     box.querySelector("span").textContent = text;
     if (buttonLabel) {
       const go = document.createElement("button");

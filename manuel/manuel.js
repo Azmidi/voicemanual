@@ -2,8 +2,17 @@
  * Manuel: a hands-free voice assistant for an HTML service manual.
  *
  * HOW TO ADD IT TO A MANUAL PAGE
- *   Put this line just before </body>:
- *     <script src="manuel/manuel.js"></script>
+ *   Put this line just before </body> (the path points at this file):
+ *     <script src="../../manuel/manuel.js" data-manual="sl3500e"></script>
+ *   data-manual is the manual's id in manuals/manuals.json. With it, Manuel shows the
+ *   manual's name, offers a "back to the library" button, and can switch manuals by voice
+ *   ("switch to the SL3500 manual", "back to the library"). Without it Manuel still works
+ *   on a single page on its own.
+ *
+ * ONE MANUAL AT A TIME
+ *   Manuel only ever reads the page it is on, so it answers from the open manual only.
+ *   Opening a manual with ?listen=1 at the end of its address (the library's
+ *   "Start voice assistant" button does this) starts listening straight away.
  *
  * WHAT IT DOES
  *   - Click the mic once and just talk. No button pressing while you work.
@@ -21,9 +30,9 @@
  *
  * WHERE THE AI ANSWERS COME FROM (first one that works wins)
  *   1. Your organization's assistant server (the "proxy" folder), if one is set
- *      up. Technicians then need no key of their own. Point Manuel at it with
- *        <script src="manuel/manuel.js" data-proxy="/api/ask"></script>
- *      or set proxyUrl below.
+ *      up. Technicians then need no key of their own. Point every manual at it at
+ *      once with "assistantServer": "api/ask" in manuals/manuals.json, or one manual
+ *      with data-proxy="/api/ask" on its script tag, or set proxyUrl below.
  *   2. A personal Gemini key typed into settings (stored in this browser only).
  *   3. No AI at all: it searches the manual itself and reads out the most
  *      relevant sentences. This always works, even offline.
@@ -58,6 +67,20 @@
   // The data-proxy attribute on the script tag, or window.MANUEL_PROXY_URL, wins over the line above.
   CONFIG.proxyUrl = (SCRIPT_TAG && SCRIPT_TAG.dataset.proxy) || window.MANUEL_PROXY_URL || CONFIG.proxyUrl;
 
+  // The manual library: manuel.js sits in the library's "manuel" folder, so the library is one level up.
+  const LIBRARY = (() => {
+    try {
+      const base = new URL("../", SCRIPT_TAG.src);
+      return {
+        manualId: (SCRIPT_TAG.dataset.manual || "").trim(),
+        home: new URL("index.html", base).href,
+        catalog: new URL("manuals/manuals.json", base).href,
+        base,
+      };
+    } catch (_) { return null; }
+  })();
+  const RECENT_KEY = "voice_manual_recent"; // the library shows these as "continue where you left off"
+
   // ---------------------------------------------------------------------------
   // Saved settings (stay in this browser only)
   // ---------------------------------------------------------------------------
@@ -91,7 +114,10 @@
     restartTimer: null,
     idleTimer: null,
     sections: [],          // [{ id, title, text }]
-    history: [],           // [{ q, a }]
+    history: [],           // [{ q, a }]  (this manual only: a new manual starts a new conversation)
+    manual: null,          // this manual's entry in manuals.json, once loaded
+    manuals: [],           // every manual in the library
+    speechBlocked: false,  // the browser refused to speak until the page is tapped once
   };
 
   const $ = (id) => document.getElementById(id);
@@ -134,8 +160,13 @@
     }).filter((s) => s.text.length > 0);
   }
 
+  function manualTitle() {
+    return (state.manual && state.manual.title) || document.title || "this manual";
+  }
+
   function manualAsText() {
-    return state.sections.map((s) => `### [${s.id}] ${s.title}\n${s.text}`).join("\n\n");
+    return `MANUAL TITLE: ${manualTitle()}\n\n` +
+      state.sections.map((s) => `### [${s.id}] ${s.title}\n${s.text}`).join("\n\n");
   }
 
   // ---------------------------------------------------------------------------
@@ -299,7 +330,7 @@
   // ---------------------------------------------------------------------------
   function buildRequest(question) {
     const system =
-`You are ${CONFIG.name}, a friendly hands-free voice assistant for technicians using the service manual below.
+`You are ${CONFIG.name}, a friendly hands-free voice assistant for technicians using the manual below ("${manualTitle()}").
 Rules:
 - Answer ONLY from the manual. If it isn't in the manual, say so briefly.
 - Your answer is spoken aloud: plain sentences, no markdown, no bullet symbols, no tables.
@@ -537,9 +568,31 @@ ${manualAsText()}`;
       let done = false;
       const finish = () => { if (!done) { done = true; then && then(); } };
       u.onend = finish;
-      u.onerror = finish;
+      u.onerror = (e) => {
+        // Browsers won't talk on a page nobody has tapped yet (for example right after the
+        // library opened it). Show the answer, and say it once the screen is tapped.
+        if (e && e.error === "not-allowed") waitForTapToSpeak(text);
+        finish();
+      };
       speechSynthesis.speak(u);
     }, 100);
+  }
+
+  function waitForTapToSpeak(text) {
+    state.speechBlocked = true;
+    showDetail("Tap the screen once so I can read answers aloud.");
+    const unlock = () => {
+      document.removeEventListener("pointerdown", unlock, true);
+      document.removeEventListener("keydown", unlock, true);
+      if (!state.speechBlocked) return;
+      state.speechBlocked = false;
+      showDetail("");
+      stopListening();
+      setMode("speaking");
+      speak(text, () => afterTurn());
+    };
+    document.addEventListener("pointerdown", unlock, true);
+    document.addEventListener("keydown", unlock, true);
   }
 
   function stopSpeaking() {
@@ -584,12 +637,58 @@ ${manualAsText()}`;
     if (/(go to|back to) (the )?top|top of (the )?page/.test(t)) return { type: "top" };
     if (/^(read|read (this|the) (page|section)|read it|read aloud|read that)$/.test(t)) return { type: "read" };
     if (/^(repeat|say (that|it) again|what did you say)$/.test(t)) return { type: "repeat" };
+    if (LIBRARY && state.manuals.length &&
+        /^(?:please )?(?:(?:go |take me )?(?:back )?(?:to )?(?:the )?(?:manual )?library|(?:show|list) (?:me )?(?:all )?(?:the )?manuals|(?:switch|change|another|other|different) manuals?|(?:switch|change) to (?:a |an )?(?:another|other|different) manual|which manuals (?:do you have|are there))$/.test(t)) {
+      return { type: "library" };
+    }
+    // "switch to the SL3500 manual", "open the XPR 7000 manual"
+    const sw = t.match(/^(?:please )?(?:switch|change)(?: over)? to (?:the )?(.+?)(?: manual)?$|^(?:please )?(?:open|load|use|go to) (?:the )?(.+?) manual$/);
+    if (sw) {
+      const m = findManual(sw[1] || sw[2]);
+      if (m) return { type: "manual", manual: m };
+    }
     const nav = t.match(/^(?:please )?(?:go to|open|show( me)?|take me to|jump to|navigate to|turn to)\s+(?:the )?(.+?)(?: section| page| chapter)?$/);
     if (nav) {
       const s = findSection(nav[2]);
       if (s) return { type: "nav", section: s };
+      const m = findManual(nav[2]);
+      if (m) return { type: "manual", manual: m };
     }
     return null;
+  }
+
+  // Another manual in the library whose name or model matches what was said.
+  function findManual(phrase) {
+    const compact = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const skip = new Set("the a an manual manuals service basic for of".split(" "));
+    const q = words(phrase).filter((w) => !skip.has(w));
+    if (!q.length) return null;
+    let best = null;
+    state.manuals.forEach((m) => {
+      if (state.manual && m.id === state.manual.id) return;
+      const hay = [m.id, m.title, m.product, ...(m.keywords || [])].join(" ");
+      const hw = words(hay);
+      let hits = q.filter((w) => hw.some((h) => h === w || h.startsWith(w) || (w.length > 3 && w.startsWith(h)))).length;
+      const qc = compact(q.join(""));
+      if (qc.length >= 3 && compact(hay).includes(qc)) hits = q.length;
+      const score = hits / q.length;
+      if (score >= 0.6 && (!best || score > best.score)) best = { m, score };
+    });
+    return best ? best.m : null;
+  }
+
+  function manualUrl(m) {
+    return new URL(m.path || `manuals/${m.id}/index.html`, LIBRARY.base).href + "?listen=1";
+  }
+
+  // Say something, then leave the page once it's been said (or straight away if speech is blocked).
+  function sayThenGo(text, url) {
+    turnOff();
+    showAnswer(text);
+    let gone = false;
+    const go = () => { if (!gone) { gone = true; location.href = url; } };
+    speak(text, go);
+    setTimeout(go, 4000);
   }
 
   function goToSection(id) {
@@ -632,6 +731,8 @@ ${manualAsText()}`;
         case "top": window.scrollTo({ top: 0, behavior: "smooth" }); document.querySelectorAll(".content-container, #content-frame").forEach((el) => el.scrollTo({ top: 0, behavior: "smooth" })); return afterTurn();
         case "repeat": return say(lastAnswer || "I haven't said anything yet.");
         case "nav": goToSection(cmd.section.id); return say(`Opening ${cmd.section.title}.`);
+        case "library": return sayThenGo("Opening the manual library.", LIBRARY.home);
+        case "manual": return sayThenGo(`Switching to ${cmd.manual.title}.`, manualUrl(cmd.manual));
         case "read": {
           const txt = visibleTopicText().slice(0, 3000);
           return say(txt || "There's nothing to read on this page.");
@@ -790,6 +891,7 @@ ${manualAsText()}`;
     wave: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg>',
     moon: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
     gear: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+    books: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>',
     close: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   };
 
@@ -802,8 +904,10 @@ ${manualAsText()}`;
 #manuel-panel[hidden]{display:none}
 .m-top{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;background:var(--m-brand);color:var(--m-brand-fg)}
 .m-title{font-weight:700;font-size:15px}.m-sub{font-size:12px;opacity:.85}
-.m-top button{background:transparent;border:0;color:inherit;cursor:pointer;padding:6px;border-radius:8px;display:flex}
-.m-top button:hover{background:rgba(255,255,255,.18)}
+.m-top button,.m-top a{background:transparent;border:0;color:inherit;cursor:pointer;padding:6px;border-radius:8px;display:flex}
+.m-top button:hover,.m-top a:hover{background:rgba(255,255,255,.18)}
+.m-top a[hidden]{display:none}
+.m-sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:240px}
 .m-body{padding:14px;display:flex;flex-direction:column;gap:12px}
 .m-status{display:flex;align-items:center;gap:12px}
 #manuel-mic{flex:none;width:58px;height:58px;border-radius:50%;border:0;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#fff;background:#8a93a3;transition:transform .15s,background .2s}
@@ -856,8 +960,9 @@ ${manualAsText()}`;
     root.innerHTML = `
 <section id="manuel-panel" hidden aria-label="${CONFIG.name} voice assistant">
   <div class="m-top">
-    <div><div class="m-title">${CONFIG.name}</div><div class="m-sub">${CONFIG.subtitle}</div></div>
+    <div style="min-width:0"><div class="m-title">${CONFIG.name}</div><div class="m-sub" id="manuel-sub">${CONFIG.subtitle}</div></div>
     <div style="display:flex;gap:2px">
+      <a id="manuel-library" href="#" hidden title="All manuals" aria-label="Back to all manuals">${ICONS.books}</a>
       <button id="manuel-gear" title="Settings" aria-label="Settings">${ICONS.gear}</button>
       <button id="manuel-close" title="Close" aria-label="Close">${ICONS.close}</button>
     </div>
@@ -875,10 +980,7 @@ ${manualAsText()}`;
       <input id="manuel-input" placeholder="Or type a question…" aria-label="Type a question"/>
       <button type="submit">Ask</button>
     </form>
-    <div class="m-chips">
-      <button data-say="go to troubleshooting">Troubleshooting</button>
-      <button data-say="go to disassembly">Disassembly</button>
-      <button data-say="what test equipment do I need?">Test equipment</button>
+    <div class="m-chips" id="manuel-chips">
       <button data-say="read this page">Read page</button>
       <button data-say="stop">Stop</button>
     </div>
@@ -997,8 +1099,9 @@ ${manualAsText()}`;
       $("manuel-input").value = "";
       handle(v, { spoken: false });
     };
-    document.querySelectorAll("#manuel-root .m-chips button").forEach((b) => {
-      b.onclick = () => handle(b.dataset.say, { spoken: false });
+    $("manuel-chips").addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-say]");
+      if (b) handle(b.dataset.say, { spoken: false });
     });
     document.addEventListener("keydown", (e) => {
       if (e.altKey && (e.key === "m" || e.key === "M" || e.code === "KeyM")) {
@@ -1018,9 +1121,68 @@ ${manualAsText()}`;
     setMode("off");
     updateModelLabel();
     console.log(`[Manuel] Ready. Read ${state.sections.length} sections of the manual.${CONFIG.proxyUrl ? ` Using the assistant server at ${CONFIG.proxyUrl}.` : ""}`);
+    joinLibrary();
+
+    // Opened from the library's "Start voice assistant" button: start listening right away.
+    const params = new URLSearchParams(location.search);
+    if (params.get("listen") === "1") {
+      params.delete("listen");
+      const rest = params.toString();
+      try { history.replaceState(history.state, "", location.pathname + (rest ? `?${rest}` : "") + location.hash); } catch (_) {}
+      $("manuel-panel").hidden = false;
+      showAnswer(`Ask me anything about ${manualTitle()}.`);
+      turnOn();
+    }
 
     // Small hook for testing from the browser console.
-    window.Manuel = { ask: (q) => handle(q, { spoken: false }), sections: () => state.sections, pickBestModel };
+    window.Manuel = {
+      ask: (q) => handle(q, { spoken: false }),
+      sections: () => state.sections,
+      manual: () => state.manual,
+      manuals: () => state.manuals,
+      pickBestModel,
+    };
+  }
+
+  // Find this manual in the library list: its name, its suggestion buttons, and the other manuals.
+  async function joinLibrary() {
+    if (!LIBRARY || location.protocol === "file:") return;
+    try {
+      const res = await fetch(LIBRARY.catalog, { cache: "no-cache" });
+      if (!res.ok) return;
+      const catalog = await res.json();
+      state.manuals = (catalog.manuals || []).filter((m) => m && m.id && m.title);
+      // One setting for the whole library: the assistant server every manual should use,
+      // unless a manual's own script tag names a different one.
+      if (!CONFIG.proxyUrl && catalog.assistantServer) {
+        CONFIG.proxyUrl = new URL(catalog.assistantServer, LIBRARY.base).href;
+        console.log(`[Manuel] Using the assistant server at ${CONFIG.proxyUrl} (from manuals.json).`);
+        updateModelLabel();
+      }
+    } catch (_) { return; }
+    const here = location.pathname.replace(/index\.html$/, "");
+    state.manual = state.manuals.find((m) => m.id === LIBRARY.manualId) ||
+      state.manuals.find((m) => new URL(m.path || `manuals/${m.id}/`, LIBRARY.base).pathname.replace(/index\.html$/, "") === here) ||
+      null;
+
+    const lib = $("manuel-library");
+    lib.href = LIBRARY.home;
+    lib.hidden = false;
+    if (!state.manual) return;
+
+    $("manuel-sub").textContent = state.manual.title;
+    $("manuel-sub").title = state.manual.title;
+    const chips = $("manuel-chips");
+    (state.manual.suggestions || []).slice().reverse().forEach((sug) => {
+      const b = document.createElement("button");
+      b.dataset.say = sug.say;
+      b.textContent = sug.label;
+      chips.prepend(b);
+    });
+    try {
+      const recent = (JSON.parse(localStorage.getItem(RECENT_KEY)) || []).filter((id) => id !== state.manual.id);
+      localStorage.setItem(RECENT_KEY, JSON.stringify([state.manual.id, ...recent].slice(0, 10)));
+    } catch (_) {}
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);

@@ -1,8 +1,9 @@
 /*
  * Service worker: lets the Voice Manual be installed like an app and open without signal.
  *
- * - The manual page and Manuel's code: always fetched fresh when there's a connection,
- *   so updates show up straight away. The last copy is used when offline.
+ * - The library, the list of manuals, each manual page and Manuel's code: always fetched
+ *   fresh when there's a connection, so updates (and newly added manuals) show up straight
+ *   away. The last copy is used when offline. A manual works offline once it has been opened.
  * - Pictures and the PDF: saved the first time they're viewed, then loaded from the phone.
  * - The page's fonts and doc-portal scripts: loaded from the phone, refreshed in the background.
  * - Questions to the AI (/api/ and Google's AI service) are never saved.
@@ -10,11 +11,14 @@
  * You don't need to change anything here when the manual changes. To force every phone to
  * throw away its saved copy, change VERSION.
  */
-const VERSION = "v1";
+const VERSION = "v2";
 const CACHE = `voice-manual-${VERSION}`;
 const CORE = [
   "./",
   "index.html",
+  "library/library.js",
+  "library/library.css",
+  "manuals/manuals.json",
   "manuel/manuel.js",
   "pwa.js",
   "manifest.webmanifest",
@@ -67,6 +71,7 @@ async function networkFirst(req) {
     const res = await Promise.race([fresh, timeout]);
     if (res) return res;
   } catch (_) { /* offline: fall through to the saved copy */ }
+  // A manual that was never opened can't be shown offline: fall back to the library page.
   const saved = (await cache.match(req, { ignoreSearch: true })) ||
     (req.mode === "navigate" ? await cache.match("index.html") : undefined);
   return saved || fresh;
