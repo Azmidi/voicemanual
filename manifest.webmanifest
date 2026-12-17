@@ -1,7 +1,7 @@
 {
-  "name": "Voice Manual: SL3500e / SL3500Max Service Manual",
+  "name": "Voice Manual library",
   "short_name": "Voice Manual",
-  "description": "The SL3500e / SL3500Max Basic Service Manual with Manuel, a hands-free voice assistant.",
+  "description": "A library of service manuals with Manuel, a hands-free voice assistant that answers from the manual you pick.",
   "id": "./",
   "start_url": "./",
   "scope": "./",

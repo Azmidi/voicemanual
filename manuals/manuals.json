@@ -1,0 +1,16 @@
+{
+  "manuals": [
+    {
+      "id": "sl3500e",
+      "title": "SL3500e / SL3500Max Basic Service Manual",
+      "product": "MOTOTRBO portable two-way radio",
+      "category": "Two-way radios",
+      "description": "Maintenance, troubleshooting, disassembly and test equipment for the SL3500e and SL3500Max portables.",
+      "suggestions": [
+        { "label": "Troubleshooting", "say": "go to troubleshooting" },
+        { "label": "Disassembly", "say": "go to disassembly" },
+        { "label": "Test equipment", "say": "what test equipment do I need?" }
+      ]
+    }
+  ]
+}

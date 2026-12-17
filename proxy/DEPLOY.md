@@ -39,9 +39,10 @@ Elastic Beanstalk, App Runner), or in Docker.
    - **Gemini instead:** set `AI_PROVIDER=gemini` and paste the key after `GEMINI_API_KEY=`.
 4. Start it: `node server.js` (run from inside the `proxy` folder).
 5. Open `http://your-server:8787` and the manual appears.
-6. Tell Manuel to use the server. In `index.html`, change the script line to:
-   ```html
-   <script src="manuel/manuel.js" data-proxy="/api/ask"></script>
+6. Tell Manuel to use the server, for every manual at once. In `manuals/manuals.json`,
+   add this line at the top, just after the first `{`:
+   ```json
+   "assistantServer": "api/ask",
    ```
 
 That's it. Because the manual and the assistant are on the same address,
@@ -68,9 +69,9 @@ Tips for IT:
 4. Store the key as a secret: `npx wrangler secret put GEMINI_API_KEY`, then paste it.
 5. Publish: `npx wrangler deploy`. It prints an address like
    `https://manuel-proxy.your-name.workers.dev`.
-6. In `index.html`:
-   ```html
-   <script src="manuel/manuel.js" data-proxy="https://manuel-proxy.your-name.workers.dev/api/ask"></script>
+6. In `manuals/manuals.json`, add this line at the top, just after the first `{`:
+   ```json
+   "assistantServer": "https://manuel-proxy.your-name.workers.dev/api/ask",
    ```
 
 ---
